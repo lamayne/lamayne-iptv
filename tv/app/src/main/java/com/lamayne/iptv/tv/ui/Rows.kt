@@ -1,5 +1,10 @@
 package com.lamayne.iptv.tv.ui
 
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -182,6 +187,15 @@ class BrowseContext<T>(
     val firstFocus: FocusRequester,
     val searching: Boolean,
     val categoryOf: (T) -> String?,
+    // The favourites can be reorganised: the lists are then keyed (so that an item that moves keeps the
+    // cursor) and wrapped in a frame that lifts the item that was picked up.
+    val keyed: Boolean = false,
+    val reorder: Boolean = false,
+    val rightGrabs: Boolean = false,
+    val grabbedId: String? = null,
+    val onGrab: (String) -> Unit = {},
+    val onDrop: () -> Unit = {},
+    val onMove: (String, Int) -> Unit = { _, _ -> },
 )
 
 // A search result: small poster, title and the CATEGORY it is in (the same movie often
@@ -435,28 +449,6 @@ fun ListHeader(title: String, modifier: Modifier = Modifier, action: (@Composabl
     }
 }
 
-// Reverses the order of the favourites (the last added first, or last).
-@Composable
-private fun OrderButton(newestFirst: Boolean, onClick: () -> Unit) {
-    FocusCard(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        container = Color(0x22FFFFFF),
-        focusedContainer = Color(0x44FFFFFF),
-        borderColor = Accent,
-        focusedScale = 1.05f,
-    ) {
-        Text(
-            stringResource(if (newestFirst) R.string.order_newest else R.string.order_oldest),
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-        )
-    }
-}
-
 // Moves the cursor onto the first element of a list when the list changes.
 @Composable
 fun FocusFirstWhen(key: Any?, enabled: Boolean, requester: FocusRequester) {
@@ -493,8 +485,12 @@ fun <T : Any> BrowsePage(
     val error by controller.error.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchLoading by viewModel.searchLoading.collectAsStateWithLifecycle()
-    val newestFirst by viewModel.favNewestFirst.collectAsStateWithLifecycle()
-    val orderedFavorites = remember(favorites, newestFirst) { if (newestFirst) favorites else favorites.asReversed() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    // Reorganising the favourites: the mode, and the item that is picked up.
+    var reorderMode by remember { mutableStateOf(false) }
+    var grabbedId by remember { mutableStateOf<String?>(null) }
     var mode by remember {
         mutableStateOf(
             viewModel.browseMode(kind)?.let { BrowseMode.values().getOrNull(it) }
@@ -512,10 +508,23 @@ fun <T : Any> BrowsePage(
     val recentFocus = remember { FocusRequester() }
 
     val shown = when (mode) {
-        BrowseMode.FAVORITES -> orderedFavorites
+        BrowseMode.FAVORITES -> favorites
         BrowseMode.RECENT -> recent
         BrowseMode.SEARCH -> searchResults
         BrowseMode.CATEGORY -> items
+    }
+
+    // Leaving the favourites, or having fewer than two, ends the reorganisation.
+    LaunchedEffect(mode, favorites.size) {
+        if (mode != BrowseMode.FAVORITES || favorites.size < 2) {
+            reorderMode = false
+            grabbedId = null
+        }
+    }
+
+    // Back: first puts the item that is picked up down, then leaves the reorganisation.
+    BackHandler(enabled = reorderMode) {
+        if (grabbedId != null) grabbedId = null else reorderMode = false
     }
 
     // Coming back from a movie page: the cursor returns on the poster that was opened.
@@ -528,7 +537,7 @@ fun <T : Any> BrowsePage(
 
     FocusFirstWhen(
         key = Triple(mode, if (mode == BrowseMode.FAVORITES) shown.isNotEmpty() else shown.firstOrNull()?.let(idOf), startIndex),
-        enabled = mode != BrowseMode.SEARCH && shown.isNotEmpty(),
+        enabled = mode != BrowseMode.SEARCH && shown.isNotEmpty() && !reorderMode,
         requester = firstFocus,
     )
 
@@ -584,12 +593,36 @@ fun <T : Any> BrowsePage(
                 BrowseMode.CATEGORY -> selected?.name?.trim() ?: stringResource(panelTitle)
             }
 
-            val orderButton: @Composable () -> Unit = { OrderButton(newestFirst) { viewModel.toggleFavoritesOrder() } }
+            val headerButtons: @Composable () -> Unit = {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HeaderButton(
+                        text = stringResource(if (reorderMode) R.string.reorder_done else R.string.reorder_button),
+                        active = reorderMode,
+                    ) {
+                        reorderMode = !reorderMode
+                        grabbedId = null
+                    }
+
+                    HeaderButton(text = stringResource(R.string.order_reverse), active = false) {
+                        viewModel.reverseFavorites(kind)
+                    }
+                }
+            }
 
             ListHeader(
                 title = title,
-                action = if (mode == BrowseMode.FAVORITES && favorites.size > 1) orderButton else null,
+                action = if (mode == BrowseMode.FAVORITES && favorites.size > 1) headerButtons else null,
             )
+
+            if (reorderMode && mode == BrowseMode.FAVORITES) {
+                ReorderHint(
+                    grabbed = grabbedId != null,
+                    position = favorites.indexOfFirst { idOf(it) == grabbedId } + 1,
+                    total = favorites.size,
+                )
+
+                Spacer(Modifier.height(10.dp))
+            }
 
             if (mode == BrowseMode.SEARCH) {
                 OutlinedTextField(
@@ -599,6 +632,16 @@ fun <T : Any> BrowsePage(
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    // The "search" key of the on-screen keyboard closes it and goes to the results
+                    // (otherwise the cursor stays in the field and one has to go back).
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            keyboard?.hide()
+
+                            if (shown.isNotEmpty()) runCatching { firstFocus.requestFocus() }
+                            else focusManager.moveFocus(FocusDirection.Down)
+                        },
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(searchFocus),
@@ -653,9 +696,20 @@ fun <T : Any> BrowsePage(
                         firstFocus = firstFocus,
                         searching = mode == BrowseMode.SEARCH,
                         categoryOf = { item -> categoryIdOf(item)?.let { names[it] } },
+                        keyed = mode == BrowseMode.FAVORITES,
+                        reorder = reorderMode && mode == BrowseMode.FAVORITES,
+                        rightGrabs = mode == BrowseMode.FAVORITES && favorites.size > 1,
+                        grabbedId = grabbedId,
+                        onGrab = {
+                            reorderMode = true
+                            grabbedId = it
+                        },
+                        onDrop = { grabbedId = null },
+                        onMove = { id, delta -> viewModel.moveFavorite(kind, id, delta) },
                     )
 
-                    key(Pair(mode, shown.firstOrNull()?.let(idOf))) {
+                    // In the favourites the content is not rebuilt when an item moves to the top.
+                    key(if (mode == BrowseMode.FAVORITES) mode else Pair(mode, shown.firstOrNull()?.let(idOf))) {
                         content(shown, context)
                     }
                 }

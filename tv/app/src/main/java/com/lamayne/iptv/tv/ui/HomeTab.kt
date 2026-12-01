@@ -84,10 +84,10 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
     val favChannels by viewModel.favChannels.collectAsStateWithLifecycle()
     val favMovies by viewModel.favMovies.collectAsStateWithLifecycle()
     val favSeries by viewModel.favSeries.collectAsStateWithLifecycle()
-    val newestFirst by viewModel.favNewestFirst.collectAsStateWithLifecycle()
-    val favChannelsShown = if (newestFirst) favChannels else favChannels.asReversed()
-    val favMoviesShown = if (newestFirst) favMovies else favMovies.asReversed()
-    val favSeriesShown = if (newestFirst) favSeries else favSeries.asReversed()
+    // The favourites are stored in the order they are shown.
+    val favChannelsShown = favChannels
+    val favMoviesShown = favMovies
+    val favSeriesShown = favSeries
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val loading by viewModel.homeLoading.collectAsStateWithLifecycle()
     val error by viewModel.homeError.collectAsStateWithLifecycle()
@@ -390,7 +390,8 @@ private fun HomeBackdrop(url: String?, modifier: Modifier) {
                 model = current,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alignment = BiasAlignment(1f, -1f),
+                // a little above the middle: faces and titles of a wide picture stay in the frame
+                alignment = BiasAlignment(1f, -0.3f),
                 modifier = Modifier.fillMaxSize(),
             )
         }

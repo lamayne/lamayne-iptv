@@ -192,6 +192,16 @@ private fun pickLatest(categories: List<Category>, hidden: Set<String>, tags: Se
 // The "latest" row of the home page: what CAME OUT recently comes first. A title whose year
 // is known and old (a 2018 film put in a "new" category) is left out; the others are sorted
 // by the date they were added.
+// 0 when the provider gives no rating.
+private fun ratingValue(rating: String?): Double = rating?.toDoubleOrNull()?.takeIf { it > 0 } ?: 0.0
+
+// A title whose rating is known and low (under 5.5 / 10) is not put forward on the banner.
+private fun worthPuttingForward(rating: String?): Boolean {
+    val value = ratingValue(rating)
+
+    return value == 0.0 || value >= 5.5
+}
+
 private fun recentMovies(items: List<Movie>): List<Movie> {
     val thisYear = Calendar.getInstance().get(Calendar.YEAR)
 
@@ -413,14 +423,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private val _favNewestFirst = MutableStateFlow(settings.favNewestFirst)
-    val favNewestFirst: StateFlow<Boolean> = _favNewestFirst.asStateFlow()
+    // A favourite is moved by `delta` places in its list. The list is kept in the order shown.
+    fun moveFavorite(kind: MediaKind, id: String, delta: Int) {
+        val credentials = _credentials.value ?: return
 
-    fun toggleFavoritesOrder() {
-        val next = !_favNewestFirst.value
+        when (kind) {
+            MediaKind.LIVE -> {
+                val list = _favChannels.value
 
-        _favNewestFirst.value = next
-        settings.favNewestFirst = next
+                moved(list, list.indexOfFirst { it.id == id }, delta)?.let {
+                    _favChannels.value = it
+                    favChannelStore.save(credentials, it)
+                }
+            }
+            MediaKind.SERIES -> {
+                val list = _favSeries.value
+
+                moved(list, list.indexOfFirst { it.id == id }, delta)?.let {
+                    _favSeries.value = it
+                    favSeriesStore.save(credentials, it)
+                }
+            }
+            else -> {
+                val list = _favMovies.value
+
+                moved(list, list.indexOfFirst { it.id == id }, delta)?.let {
+                    _favMovies.value = it
+                    favMovieStore.save(credentials, it)
+                }
+            }
+        }
+    }
+
+    // The button "Reverse": the first becomes the last.
+    fun reverseFavorites(kind: MediaKind) {
+        val credentials = _credentials.value ?: return
+
+        when (kind) {
+            MediaKind.LIVE -> {
+                val list = _favChannels.value.asReversed().toList()
+
+                _favChannels.value = list
+                favChannelStore.save(credentials, list)
+            }
+            MediaKind.SERIES -> {
+                val list = _favSeries.value.asReversed().toList()
+
+                _favSeries.value = list
+                favSeriesStore.save(credentials, list)
+            }
+            else -> {
+                val list = _favMovies.value.asReversed().toList()
+
+                _favMovies.value = list
+                favMovieStore.save(credentials, list)
+            }
+        }
+    }
+
+    private fun <T> moved(list: List<T>, from: Int, delta: Int): List<T>? {
+        if (from < 0) return null
+
+        val to = (from + delta).coerceIn(0, list.size - 1)
+
+        if (to == from) return null
+
+        val result = list.toMutableList()
+        val item = result.removeAt(from)
+
+        result.add(to, item)
+
+        return result
     }
 
     private val _aspect = MutableStateFlow(settings.aspect)
@@ -640,6 +713,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _favChannels.value = favChannelStore.load(credentials)
         _favMovies.value = favMovieStore.load(credentials)
         _favSeries.value = favSeriesStore.load(credentials)
+
+        // One time: the lists are now stored in the order they are shown, so the ones that were shown
+        // the other way round are turned over once (what you see does not change).
+        if (!settings.favOrderMigrated(credentials)) {
+            if (!settings.favNewestFirst) {
+                _favChannels.value = _favChannels.value.asReversed().toList()
+                _favMovies.value = _favMovies.value.asReversed().toList()
+                _favSeries.value = _favSeries.value.asReversed().toList()
+                favChannelStore.save(credentials, _favChannels.value)
+                favMovieStore.save(credentials, _favMovies.value)
+                favSeriesStore.save(credentials, _favSeries.value)
+            }
+
+            settings.setFavOrderMigrated(credentials)
+        }
+
         _progress.value = progressStore.load(credentials)
         _recentChannels.value = recentChannelStore.load(credentials)
         // The home page of last time is shown at once; it is renewed in the background.
@@ -990,13 +1079,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ------------------------------------------------------------------ refresh
 
-    // Lists are downloaded again the next time they are opened (Live TV right away).
-    fun refresh(kind: MediaKind) {
+    // ---- updates started from Settings: one step after the other, with the step shown on screen
+
+    enum class UpdateStep { LIVE, MOVIES, SERIES, GUIDE, HOME }
+
+    data class UpdateProgress(val step: UpdateStep, val index: Int, val total: Int)
+
+    private val _updateProgress = MutableStateFlow<UpdateProgress?>(null)
+    val updateProgress: StateFlow<UpdateProgress?> = _updateProgress.asStateFlow()
+
+    private fun runUpdate(steps: List<UpdateStep>) {
         val credentials = _credentials.value ?: return
 
+        if (_updateProgress.value != null) return
+
+        viewModelScope.launch {
+            try {
+                steps.forEachIndexed { index, step ->
+                    _updateProgress.value = UpdateProgress(step, index, steps.size)
+
+                    when (step) {
+                        UpdateStep.LIVE -> reloadKind(MediaKind.LIVE, credentials)?.join()
+                        UpdateStep.MOVIES -> reloadKind(MediaKind.MOVIE, credentials)?.join()
+                        UpdateStep.SERIES -> reloadKind(MediaKind.SERIES, credentials)?.join()
+                        UpdateStep.GUIDE -> refreshGuide()
+                        UpdateStep.HOME -> loadHome(credentials)?.join()
+                    }
+                }
+            } finally {
+                _updateProgress.value = null
+            }
+        }
+    }
+
+    // The list is downloaded again right away (the categories and the first one), so that a movie
+    // that was just added is there when the page is opened.
+    private fun reloadKind(kind: MediaKind, credentials: Credentials): Job? {
         indexLoaded.remove(kind)
 
-        when (kind) {
+        return when (kind) {
             MediaKind.LIVE -> {
                 M3uClient.reset()
                 siblingMap = null
@@ -1008,25 +1129,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 seriesIndex.set(emptyList())
                 seriesInfoCache.clear()
                 series.reset()
+                series.start(credentials)
             }
             else -> {
                 movieIndex.set(emptyList())
                 movieTitleMap = null
                 movies.reset()
+                movies.start(credentials)
             }
         }
+    }
 
-        if (kind != MediaKind.LIVE) loadHome(credentials)
+    fun refresh(kind: MediaKind) {
+        runUpdate(
+            when (kind) {
+                MediaKind.LIVE -> listOf(UpdateStep.LIVE)
+                MediaKind.SERIES -> listOf(UpdateStep.SERIES, UpdateStep.HOME)
+                else -> listOf(UpdateStep.MOVIES, UpdateStep.HOME)
+            }
+        )
     }
 
     fun refreshAll() {
         val credentials = _credentials.value ?: return
 
-        refresh(MediaKind.LIVE)
-        refresh(MediaKind.MOVIE)
-        refresh(MediaKind.SERIES)
-        refreshGuide()
-        loadHome(credentials)
+        runUpdate(
+            if (credentials.isM3u) {
+                listOf(UpdateStep.LIVE, UpdateStep.GUIDE)
+            } else {
+                listOf(UpdateStep.LIVE, UpdateStep.MOVIES, UpdateStep.SERIES, UpdateStep.GUIDE, UpdateStep.HOME)
+            }
+        )
     }
 
     // The programmes of every channel are asked again.
@@ -1044,7 +1177,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _favChannels.value
         val updated =
             if (current.any { it.id == channel.id }) current.filterNot { it.id == channel.id }
-            else listOf(channel) + current
+            else current + channel
 
         _favChannels.value = updated
         favChannelStore.save(credentials, updated)
@@ -1056,7 +1189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _favMovies.value
         val updated =
             if (current.any { it.id == movie.id }) current.filterNot { it.id == movie.id }
-            else listOf(movie) + current
+            else current + movie
 
         _favMovies.value = updated
         favMovieStore.save(credentials, updated)
@@ -1068,7 +1201,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _favSeries.value
         val updated =
             if (current.any { it.id == series.id }) current.filterNot { it.id == series.id }
-            else listOf(series) + current
+            else current + series
 
         _favSeries.value = updated
         favSeriesStore.save(credentials, updated)
@@ -1561,9 +1694,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ------------------------------------------------------------------ home
 
-    private fun loadHome(credentials: Credentials) {
+    private fun loadHome(credentials: Credentials): Job? {
         // A plain playlist has no movies or series: nothing to suggest.
-        if (credentials.isM3u) return
+        if (credentials.isM3u) return null
 
         lastHomeLoad = System.currentTimeMillis()
 
@@ -1614,10 +1747,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _homeLoading.value = false
             }
         }
+
+        return homeJob
     }
 
-    // Up to 5 highlights, movie and series in turn, taken among the 12 first titles of the latest
-    // categories (4 at a time). A highlight must have a synopsis and a picture that loads. The
+    // Up to 5 highlights, movie and series in turn, taken among the best rated of the latest titles
+    // (4 at a time). A highlight must have a synopsis and a REAL backdrop (a wide picture: a poster is
+    // not put in a wide frame) that loads. The
     // ones whose synopsis is in the language of the app come first; if there are none, the others
     // are shown rather than nothing. The result is kept for the next start.
     private suspend fun buildFeatured(
@@ -1626,11 +1762,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         latestSeries: List<Series>,
         target: String,
     ) {
+        // The best rated first (a title without a rating is neither favoured nor dropped), then movie and
+        // series in turn. This runs in the background: the banner of last time stays on screen meanwhile.
+        fun score(rating: String?) = ratingValue(rating).takeIf { it > 0 } ?: 5.8
+
+        val movies = latestMovies.filter { worthPuttingForward(it.rating) }.sortedByDescending { score(it.rating) }
+        val shows = latestSeries.filter { worthPuttingForward(it.rating) }.sortedByDescending { score(it.rating) }
         val candidates = ArrayList<Any>()
 
-        for (position in 0 until 6) {
-            latestMovies.getOrNull(position)?.let { candidates.add(it) }
-            latestSeries.getOrNull(position)?.let { candidates.add(it) }
+        for (position in 0 until 10) {
+            movies.getOrNull(position)?.let { candidates.add(it) }
+            shows.getOrNull(position)?.let { candidates.add(it) }
         }
 
         val matching = ArrayList<Featured>()
@@ -1652,15 +1794,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _featured.value = (if (matching.isNotEmpty()) matching else others).take(5)
             }
 
-            if (matching.size >= 5) break
+            // Enough of both kinds (or plenty of titles): no need to look further.
+            val enough = matching.size >= 5 &&
+                matching.any { it.kind == MediaKind.MOVIE } &&
+                matching.any { it.kind == MediaKind.SERIES }
+
+            if (enough || matching.size >= 8) break
         }
 
-        val result = (if (matching.isNotEmpty()) matching else others).take(5)
+        // The language of the app first; the other languages only complete a banner of fewer than 3 titles.
+        // Movies and series in turn, so that both are put forward when the provider has both.
+        val result = alternate(if (matching.size >= 3) matching else matching + others).take(5)
 
         if (result.isNotEmpty()) {
             _featured.value = result
             homeFeaturedStore.save(credentials, result)
         }
+    }
+
+    private fun alternate(slides: List<Featured>): List<Featured> {
+        val movies = slides.filter { it.kind == MediaKind.MOVIE }
+        val shows = slides.filter { it.kind != MediaKind.MOVIE }
+        val result = ArrayList<Featured>()
+
+        for (position in 0 until maxOf(movies.size, shows.size)) {
+            movies.getOrNull(position)?.let { result.add(it) }
+            shows.getOrNull(position)?.let { result.add(it) }
+        }
+
+        return result
     }
 
     // The slide and the language of its synopsis.
@@ -1669,9 +1831,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (candidate) {
                 is Movie -> {
                     val info = XtreamClient.movieInfo(credentials, candidate.id)
-                    val image = info.backdrop?.takeIf { it.isNotBlank() } ?: candidate.poster
+                    val image = info.backdrop?.takeIf { it.isNotBlank() }
 
-                    if (hasPlot(info.plot) && imageLoads(image)) {
+                    if (image != null && hasPlot(info.plot) && imageLoads(image)) {
                         Featured(
                             kind = MediaKind.MOVIE,
                             movie = candidate,
@@ -1687,9 +1849,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 is Series -> {
                     val info = cachedSeriesInfo(credentials, candidate.id).info
-                    val image = info.backdrop?.takeIf { it.isNotBlank() } ?: candidate.poster
+                    val image = info.backdrop?.takeIf { it.isNotBlank() }
 
-                    if (hasPlot(info.plot) && imageLoads(image)) {
+                    if (image != null && hasPlot(info.plot) && imageLoads(image)) {
                         Featured(
                             kind = MediaKind.SERIES,
                             movie = null,

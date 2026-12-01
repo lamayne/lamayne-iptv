@@ -88,7 +88,7 @@ fun LamayneApp(viewModel: MainViewModel) {
 
                 // One player per movie or episode: nothing from the previous one is kept.
                 key(request.id) {
-                    val url = remember(account, request.id) { XtreamClient.vodUrl(account, request) }
+                    val urls = remember(account, request.id) { XtreamClient.vodUrls(account, request) }
                     val favorite = if (request.kind == MediaKind.EPISODE) {
                         favSeries.any { it.id == request.seriesId }
                     } else {
@@ -97,7 +97,7 @@ fun LamayneApp(viewModel: MainViewModel) {
 
                     VodPlayerScreen(
                         request = request,
-                        url = url,
+                        urls = urls,
                         aspect = aspect,
                         onCycleAspect = { viewModel.cycleAspect() },
                         tunneling = tunneling,

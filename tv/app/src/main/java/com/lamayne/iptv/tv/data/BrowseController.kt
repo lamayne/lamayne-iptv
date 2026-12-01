@@ -38,10 +38,11 @@ class BrowseController<T : Any>(
     var started = false
         private set
 
-    fun start(credentials: Credentials) {
+    fun start(credentials: Credentials): Job {
         started = true
         job?.cancel()
-        job = scope.launch {
+
+        val launched = scope.launch {
             _loading.value = true
             _error.value = null
 
@@ -61,6 +62,10 @@ class BrowseController<T : Any>(
                 _loading.value = false
             }
         }
+
+        job = launched
+
+        return launched
     }
 
     fun select(credentials: Credentials, category: Category) {

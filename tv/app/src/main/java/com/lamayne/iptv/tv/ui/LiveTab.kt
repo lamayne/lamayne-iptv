@@ -1,5 +1,8 @@
 package com.lamayne.iptv.tv.ui
 
+import com.lamayne.iptv.tv.data.Channel
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +48,13 @@ fun LiveTab(viewModel: MainViewModel) {
         onRetry = { viewModel.retry(Tab.LIVE) },
     ) { list, ctx ->
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = ctx.startIndex)
+        val grabbedIndex = ctx.grabbedId?.let { id -> list.indexOfFirst { it.id == id } } ?: -1
+
+        // The channel that was moved stays on screen.
+        LaunchedEffect(grabbedIndex) { if (grabbedIndex >= 0) listState.keepVisible(grabbedIndex) }
+
+        val keyOf: (Int, Channel) -> Any = { _, channel -> channel.id }
+        val itemKey = if (ctx.keyed) keyOf else null
 
         LazyColumn(
             state = listState,
@@ -52,19 +62,38 @@ fun LiveTab(viewModel: MainViewModel) {
             contentPadding = PaddingValues(vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            itemsIndexed(list) { index, channel ->
+            itemsIndexed(list, key = itemKey) { index, channel ->
                 // Each visible line asks for its own programme (3 at a time).
                 LaunchedEffect(channel.id, epgVersion) { viewModel.requestEpg(channel) }
 
-                ChannelRow(
-                    channel = channel,
-                    epg = epgMap[channel.id],
-                    favorite = favoriteIds.contains(channel.id),
-                    focusRequester = if (index == ctx.startIndex) ctx.firstFocus else null,
-                    category = if (ctx.searching) ctx.categoryOf(channel) else null,
-                    onLongClick = { viewModel.toggleFavorite(channel) },
-                    onClick = { viewModel.playLive(channel, list) },
-                )
+                val row: @Composable () -> Unit = {
+                    ChannelRow(
+                        channel = channel,
+                        epg = epgMap[channel.id],
+                        favorite = favoriteIds.contains(channel.id),
+                        focusRequester = if (index == ctx.startIndex) ctx.firstFocus else null,
+                        category = if (ctx.searching) ctx.categoryOf(channel) else null,
+                        onLongClick = { viewModel.toggleFavorite(channel) },
+                        onClick = { viewModel.playLive(channel, list) },
+                    )
+                }
+
+                if (ctx.keyed) {
+                    ReorderFrame(
+                        shape = RoundedCornerShape(14.dp),
+                        reorder = ctx.reorder,
+                        grabbed = ctx.grabbedId == channel.id,
+                        anyGrabbed = ctx.grabbedId != null,
+                        grid = false,
+                        rightGrabs = ctx.rightGrabs,
+                        onGrab = { ctx.onGrab(channel.id) },
+                        onDrop = ctx.onDrop,
+                        onMove = { _, dy -> ctx.onMove(channel.id, dy) },
+                        modifier = Modifier.fillMaxWidth().animateItem(),
+                    ) { row() }
+                } else {
+                    row()
+                }
             }
         }
     }

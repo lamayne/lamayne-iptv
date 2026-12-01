@@ -133,6 +133,17 @@ class SettingsStore(context: Context) {
             prefs.edit().putBoolean("fav_newest_first", value).apply()
         }
 
+    // Before, the favourites were stored newest first and shown the other way round unless "newest first"
+    // was chosen. They are now stored in the order they are shown (and can be moved), per account.
+    private fun favOrderKey(account: Credentials) =
+        "fav_order_v2_${(account.server + "|" + account.user).hashCode()}"
+
+    fun favOrderMigrated(account: Credentials): Boolean = prefs.getBoolean(favOrderKey(account), false)
+
+    fun setFavOrderMigrated(account: Credentials) {
+        prefs.edit().putBoolean(favOrderKey(account), true).apply()
+    }
+
     // 0 = fit, 1 = zoom (fills the screen, crops the edges), 2 = stretch
     var aspect: Int
         get() = prefs.getInt("aspect", 0)

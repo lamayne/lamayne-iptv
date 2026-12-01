@@ -97,8 +97,7 @@
     <string name="nav_movies">Films</string>
     <string name="nav_series">Séries</string>
     <string name="nav_settings">Réglages</string>
-    <string name="order_newest">Plus récents d’abord</string>
-    <string name="order_oldest">Plus anciens d’abord</string>
+    <string name="order_reverse">Inverser</string>
     <string name="player_audio">Audio</string>
     <string name="player_back_hint">Appuyez sur Retour pour revenir.</string>
     <string name="player_cannot_play">Cette chaîne ne peut pas être lue</string>
@@ -118,6 +117,10 @@
     <string name="reason_genre">Même genre</string>
     <string name="recent_empty_hint">Ce que vous regardez apparaîtra ici.</string>
     <string name="recent_empty_title">Rien regardé pour le moment</string>
+    <string name="reorder_button">Réorganiser</string>
+    <string name="reorder_done">Terminé</string>
+    <string name="reorder_hint_grabbed">Déplacez-le avec les flèches, OK pour le poser.</string>
+    <string name="reorder_hint_idle">Appuyez sur OK sur un élément pour le saisir.</string>
     <string name="search_hint_live">Rechercher une chaîne</string>
     <string name="search_hint_movies">Rechercher un film</string>
     <string name="search_hint_series">Rechercher une série</string>
@@ -140,12 +143,12 @@
     <string name="settings_playback_history">Lecture et historique</string>
     <string name="settings_refresh">Mise à jour</string>
     <string name="settings_refresh_all">Tout mettre à jour</string>
+    <string name="settings_refresh_done">Tout est à jour.</string>
     <string name="settings_refresh_guide">Guide</string>
     <string name="settings_refresh_hint">Télécharge de nouveau les listes de votre fournisseur (nouvelles chaînes, films et séries).</string>
     <string name="settings_refresh_live">Live TV</string>
     <string name="settings_refresh_movies">Films</string>
     <string name="settings_refresh_series">Séries</string>
-    <string name="settings_refreshed">Mise à jour… les listes se rechargent quand vous les ouvrez.</string>
     <string name="settings_sign_out">Se déconnecter</string>
     <string name="settings_smooth">Mode 4K fluide</string>
     <string name="settings_smooth_hint">Si le son est décalé, désactivez le mode 4K fluide.</string>
@@ -159,4 +162,7 @@
     <string name="similar_none">Aucun titre similaire trouvé.</string>
     <string name="similar_series">Séries similaires</string>
     <string name="splash_loading">Chargement…</string>
+    <string name="update_running">Mise à jour : %1$s…</string>
+    <string name="update_step_count">Étape %1$d sur %2$d · %3$d %%</string>
+    <string name="update_step_home">Page d’accueil</string>
 </resources>

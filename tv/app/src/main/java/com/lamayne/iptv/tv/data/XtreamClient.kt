@@ -238,12 +238,18 @@ object XtreamClient {
         return listOf("$base.ts", "$base.m3u8")
     }
 
-    fun vodUrl(credentials: Credentials, request: VodRequest): String {
+    // The address of a movie or an episode with the container the provider announces, then the other usual
+    // ones: some panels announce a wrong extension (or none) and answer to the right one.
+    fun vodUrls(credentials: Credentials, request: VodRequest): List<String> {
         val folder = if (request.kind == MediaKind.EPISODE) "series" else "movie"
+        val base = "${credentials.server}/$folder/${Uri.encode(credentials.user)}/" +
+            "${Uri.encode(credentials.pass)}/${request.id}"
+        val announced = request.ext.trim().trimStart('.').lowercase().ifEmpty { "mp4" }
 
-        return "${credentials.server}/$folder/${Uri.encode(credentials.user)}/" +
-            "${Uri.encode(credentials.pass)}/${request.id}.${request.ext}"
+        return listOf(announced, "mkv", "mp4").distinct().map { "$base.$it" }
     }
+
+    fun vodUrl(credentials: Credentials, request: VodRequest): String = vodUrls(credentials, request).first()
 
     // ---------------------------------------------------------------- JSON reading
 

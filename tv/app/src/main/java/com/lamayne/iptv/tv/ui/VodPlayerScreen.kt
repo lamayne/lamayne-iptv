@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,7 +78,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun VodPlayerScreen(
     request: VodRequest,
-    url: String,
+    urls: List<String>,
     favorite: Boolean,
     onToggleFavorite: () -> Unit,
     aspect: Int,
@@ -90,6 +91,12 @@ fun VodPlayerScreen(
 ) {
     val context = LocalContext.current
     var failure by remember { mutableStateOf<String?>(null) }
+
+    // The first address is tried twice (a hiccup of the provider), then the other containers (mkv / mp4).
+    val tries = remember(urls) { listOf(urls.first()) + urls }
+    var attempt by remember { mutableIntStateOf(0) }
+    var retry by remember { mutableStateOf<Pair<Int, Long>?>(null) }
+    val retryFocus = remember { FocusRequester() }
     var info by remember { mutableStateOf("") }
     var paused by remember { mutableStateOf(false) }
     var overlay by remember { mutableStateOf(true) }
@@ -116,6 +123,14 @@ fun VodPlayerScreen(
         touch = System.currentTimeMillis()
     }
 
+    fun play(index: Int, from: Long) {
+        attempt = index
+        failure = null
+        exoPlayer.setMediaItem(MediaItem.fromUri(tries[index]), from)
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
+    }
+
     fun togglePause() {
         if (exoPlayer.playWhenReady) exoPlayer.pause() else exoPlayer.play()
     }
@@ -138,7 +153,14 @@ fun VodPlayerScreen(
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                failure = Secrets.redact("${error.errorCodeName}: ${error.message ?: ""}")
+                val next = attempt + 1
+
+                // Network and file errors (2xxx, 3xxx) are tried again; a decoder error (4xxx) would fail again.
+                if (error.errorCode in 2000..3999 && next < tries.size) {
+                    retry = next to (exoPlayer.currentPosition.takeIf { it > 0 } ?: request.startMs)
+                } else {
+                    failure = describeFailure(error)
+                }
             }
 
             override fun onTracksChanged(newTracks: Tracks) {
@@ -186,12 +208,23 @@ fun VodPlayerScreen(
         }
     }
 
-    LaunchedEffect(url) {
-        failure = null
-        exoPlayer.setMediaItem(MediaItem.fromUri(url), request.startMs)
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
+    LaunchedEffect(tries) {
+        play(0, request.startMs)
         reveal()
+    }
+
+    // A failed attempt: a short pause, then the next address (at the same place).
+    LaunchedEffect(retry) {
+        val next = retry ?: return@LaunchedEffect
+
+        delay(1_200)
+        retry = null
+        play(next.first, next.second)
+    }
+
+    // When it cannot play, the cursor goes on the "Retry" button.
+    LaunchedEffect(failure != null) {
+        if (failure != null) runCatching { retryFocus.requestFocus() }
     }
 
     // Position and length, twice a second; saved every 5 seconds.
@@ -318,7 +351,16 @@ fun VodPlayerScreen(
         )
 
         if (buffering && failure == null) {
-            LoadingBadge(stringResource(R.string.common_loading), Modifier.align(Alignment.Center))
+            val again = retry != null || attempt > 0
+
+            LoadingBadge(
+                if (again) {
+                    stringResource(R.string.player_retrying, retry?.first ?: attempt, tries.size - 1)
+                } else {
+                    stringResource(R.string.common_loading)
+                },
+                Modifier.align(Alignment.Center),
+            )
         }
 
         if (overlay) {
@@ -488,8 +530,16 @@ fun VodPlayerScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(8.dp))
-                Text(message, color = Danger, fontSize = 15.sp)
-                Spacer(Modifier.height(10.dp))
+                // The code and what is behind it: it tells a provider that refuses from a bad file.
+                Text(message, color = Danger, fontSize = 14.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(16.dp))
+                ActionButton(
+                    text = stringResource(R.string.common_retry),
+                    primary = true,
+                    focusRequester = retryFocus,
+                    onClick = { play(0, exoPlayer.currentPosition.takeIf { it > 0 } ?: request.startMs) },
+                )
+                Spacer(Modifier.height(12.dp))
                 Text(stringResource(R.string.player_back_hint), color = Muted, fontSize = 15.sp)
             }
         }
@@ -686,4 +736,24 @@ private fun TrackRow(
             )
         }
     }
+}
+
+// "IO_UNSPECIFIED  \u203a  HttpDataSourceException: ...": the code and what is behind it (without the account).
+private fun describeFailure(error: PlaybackException): String {
+    val parts = ArrayList<String>()
+
+    parts.add(error.errorCodeName.removePrefix("ERROR_CODE_"))
+
+    var cause: Throwable? = error.cause
+    var depth = 0
+
+    while (cause != null && depth < 3) {
+        val text = cause.message?.take(110)?.let { ": $it" }.orEmpty()
+
+        parts.add(cause.javaClass.simpleName + text)
+        cause = cause.cause
+        depth += 1
+    }
+
+    return Secrets.redact(parts.joinToString("  \u203a  ")).orEmpty()
 }

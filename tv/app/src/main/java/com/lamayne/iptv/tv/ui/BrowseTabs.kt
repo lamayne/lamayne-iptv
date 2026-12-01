@@ -1,5 +1,9 @@
 package com.lamayne.iptv.tv.ui
 
+import com.lamayne.iptv.tv.data.Series
+import com.lamayne.iptv.tv.data.Movie
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,6 +79,13 @@ fun MoviesTab(viewModel: MainViewModel) {
             }
         } else {
             val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = ctx.startIndex)
+            val grabbedIndex = ctx.grabbedId?.let { id -> list.indexOfFirst { it.id == id } } ?: -1
+
+            // The poster that was moved stays on screen.
+            LaunchedEffect(grabbedIndex) { if (grabbedIndex >= 0) gridState.keepVisible(grabbedIndex) }
+
+            val keyOf: (Int, Movie) -> Any = { _, movie -> movie.id }
+            val itemKey = if (ctx.keyed) keyOf else null
 
             LazyVerticalGrid(
                 state = gridState,
@@ -84,18 +95,37 @@ fun MoviesTab(viewModel: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                itemsIndexed(list) { index, movie ->
-                    PosterCard(
-                        title = displayName(movie.name),
-                        image = movie.poster,
-                        modifier = Modifier.fillMaxWidth(),
-                        favorite = favoriteIds.contains(movie.id),
-                        rating = ratingText(movie.rating),
-                        progress = progressById[movie.id]?.fraction,
-                        focusRequester = if (index == ctx.startIndex) ctx.firstFocus else null,
-                        onLongClick = { viewModel.toggleFavorite(movie) },
-                        onClick = { viewModel.openMovie(movie) },
-                    )
+                itemsIndexed(list, key = itemKey) { index, movie ->
+                    val poster: @Composable () -> Unit = {
+                        PosterCard(
+                            title = displayName(movie.name),
+                            image = movie.poster,
+                            modifier = Modifier.fillMaxWidth(),
+                            favorite = favoriteIds.contains(movie.id),
+                            rating = ratingText(movie.rating),
+                            progress = progressById[movie.id]?.fraction,
+                            focusRequester = if (index == ctx.startIndex) ctx.firstFocus else null,
+                            onLongClick = { viewModel.toggleFavorite(movie) },
+                            onClick = { viewModel.openMovie(movie) },
+                        )
+                    }
+
+                    if (ctx.keyed) {
+                        ReorderFrame(
+                            shape = RoundedCornerShape(16.dp),
+                            reorder = ctx.reorder,
+                            grabbed = ctx.grabbedId == movie.id,
+                            anyGrabbed = ctx.grabbedId != null,
+                            grid = true,
+                            rightGrabs = false,
+                            onGrab = { ctx.onGrab(movie.id) },
+                            onDrop = ctx.onDrop,
+                            onMove = { dx, dy -> ctx.onMove(movie.id, dx + dy * gridState.columnCount()) },
+                            modifier = Modifier.fillMaxWidth().animateItem(),
+                        ) { poster() }
+                    } else {
+                        poster()
+                    }
                 }
             }
         }
@@ -150,6 +180,13 @@ fun SeriesTab(viewModel: MainViewModel) {
             }
         } else {
             val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = ctx.startIndex)
+            val grabbedIndex = ctx.grabbedId?.let { id -> list.indexOfFirst { it.id == id } } ?: -1
+
+            // The poster that was moved stays on screen.
+            LaunchedEffect(grabbedIndex) { if (grabbedIndex >= 0) gridState.keepVisible(grabbedIndex) }
+
+            val keyOf: (Int, Series) -> Any = { _, show -> show.id }
+            val itemKey = if (ctx.keyed) keyOf else null
 
             LazyVerticalGrid(
                 state = gridState,
@@ -159,17 +196,36 @@ fun SeriesTab(viewModel: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                itemsIndexed(list) { index, item ->
-                    PosterCard(
-                        title = displayName(item.name),
-                        image = item.poster,
-                        modifier = Modifier.fillMaxWidth(),
-                        favorite = favoriteIds.contains(item.id),
-                        rating = ratingText(item.rating),
-                        focusRequester = if (index == ctx.startIndex) ctx.firstFocus else null,
-                        onLongClick = { viewModel.toggleFavorite(item) },
-                        onClick = { viewModel.openSeries(item) },
-                    )
+                itemsIndexed(list, key = itemKey) { index, item ->
+                    val poster: @Composable () -> Unit = {
+                        PosterCard(
+                            title = displayName(item.name),
+                            image = item.poster,
+                            modifier = Modifier.fillMaxWidth(),
+                            favorite = favoriteIds.contains(item.id),
+                            rating = ratingText(item.rating),
+                            focusRequester = if (index == ctx.startIndex) ctx.firstFocus else null,
+                            onLongClick = { viewModel.toggleFavorite(item) },
+                            onClick = { viewModel.openSeries(item) },
+                        )
+                    }
+
+                    if (ctx.keyed) {
+                        ReorderFrame(
+                            shape = RoundedCornerShape(16.dp),
+                            reorder = ctx.reorder,
+                            grabbed = ctx.grabbedId == item.id,
+                            anyGrabbed = ctx.grabbedId != null,
+                            grid = true,
+                            rightGrabs = false,
+                            onGrab = { ctx.onGrab(item.id) },
+                            onDrop = ctx.onDrop,
+                            onMove = { dx, dy -> ctx.onMove(item.id, dx + dy * gridState.columnCount()) },
+                            modifier = Modifier.fillMaxWidth().animateItem(),
+                        ) { poster() }
+                    } else {
+                        poster()
+                    }
                 }
             }
         }

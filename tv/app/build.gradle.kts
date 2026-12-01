@@ -13,8 +13,8 @@ android {
         // Android 6.0: the oldest version with the encrypted key storage (Keystore AES-GCM).
         minSdk = 23
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.14.0"
+        versionCode = 25
+        versionName = "0.15.2"
     }
 
     // Release signing: the key comes from the environment (GitHub secrets), never from the repository.

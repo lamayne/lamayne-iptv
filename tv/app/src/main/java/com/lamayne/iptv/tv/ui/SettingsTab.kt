@@ -1,5 +1,12 @@
 package com.lamayne.iptv.tv.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -113,7 +120,20 @@ fun SettingsTab(viewModel: MainViewModel) {
     val credentials by viewModel.credentials.collectAsStateWithLifecycle()
     var language by remember { mutableStateOf(viewModel.settings.language) }
     var refreshMessage by remember { mutableStateOf<String?>(null) }
-    val refreshing = stringResource(R.string.settings_refreshed)
+    val updated = stringResource(R.string.settings_refresh_done)
+    val updating by viewModel.updateProgress.collectAsStateWithLifecycle()
+    var wasUpdating by remember { mutableStateOf(false) }
+
+    // "Everything is up to date" once the update that was running is over.
+    LaunchedEffect(updating) {
+        if (updating != null) {
+            wasUpdating = true
+            refreshMessage = null
+        } else if (wasUpdating) {
+            wasUpdating = false
+            refreshMessage = updated
+        }
+    }
     val qr = remember { Qr.make(NEWS_URL) }
     var message by remember { mutableStateOf<String?>(null) }
     val cleared = stringResource(R.string.settings_cleared)
@@ -222,7 +242,6 @@ fun SettingsTab(viewModel: MainViewModel) {
                         modifier = Modifier.widthIn(min = 150.dp),
                         onClick = {
                             viewModel.refreshAll()
-                            refreshMessage = refreshing
                         },
                     )
                     ActionButton(
@@ -230,7 +249,6 @@ fun SettingsTab(viewModel: MainViewModel) {
                         modifier = Modifier.widthIn(min = 150.dp),
                         onClick = {
                             viewModel.refresh(MediaKind.LIVE)
-                            refreshMessage = refreshing
                         },
                     )
                     ActionButton(
@@ -238,7 +256,6 @@ fun SettingsTab(viewModel: MainViewModel) {
                         modifier = Modifier.widthIn(min = 150.dp),
                         onClick = {
                             viewModel.refresh(MediaKind.MOVIE)
-                            refreshMessage = refreshing
                         },
                     )
                     ActionButton(
@@ -246,7 +263,6 @@ fun SettingsTab(viewModel: MainViewModel) {
                         modifier = Modifier.widthIn(min = 150.dp),
                         onClick = {
                             viewModel.refresh(MediaKind.SERIES)
-                            refreshMessage = refreshing
                         },
                     )
                     ActionButton(
@@ -254,16 +270,23 @@ fun SettingsTab(viewModel: MainViewModel) {
                         modifier = Modifier.widthIn(min = 150.dp),
                         onClick = {
                             viewModel.refreshGuide()
-                            refreshMessage = refreshing
+                            refreshMessage = updated
                         },
                     )
                 }
 
-                val note = refreshMessage
+                val running = updating
 
-                if (note != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(note, color = AccentBright, fontSize = 15.sp)
+                if (running != null) {
+                    Spacer(Modifier.height(14.dp))
+                    UpdateBar(running)
+                } else {
+                    val note = refreshMessage
+
+                    if (note != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(note, color = AccentBright, fontSize = 15.sp)
+                    }
                 }
             }
         }
@@ -416,5 +439,80 @@ private fun SubscriptionLines(info: AccountInfo) {
 
     if (info.trial) {
         Text(stringResource(R.string.account_trial), color = Muted, fontSize = 14.sp)
+    }
+}
+
+// "Updating Movies...   Step 3 of 5 \u00b7 40%": the steps that are done are filled, the one that runs pulses.
+// (A single step has no percentage: the whole bar pulses.)
+@Composable
+private fun UpdateBar(progress: MainViewModel.UpdateProgress) {
+    val name = stringResource(
+        when (progress.step) {
+            MainViewModel.UpdateStep.LIVE -> R.string.settings_refresh_live
+            MainViewModel.UpdateStep.MOVIES -> R.string.settings_refresh_movies
+            MainViewModel.UpdateStep.SERIES -> R.string.settings_refresh_series
+            MainViewModel.UpdateStep.GUIDE -> R.string.settings_refresh_guide
+            MainViewModel.UpdateStep.HOME -> R.string.update_step_home
+        }
+    )
+    val pulse by rememberInfiniteTransition(label = "updatePulse").animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
+        label = "pulse",
+    )
+    val remaining = progress.total - progress.index - 1
+
+    Column(modifier = Modifier.fillMaxWidth(0.85f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.update_running, name),
+                color = AccentBright,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+
+            if (progress.total > 1) {
+                Text(
+                    stringResource(
+                        R.string.update_step_count,
+                        progress.index + 1,
+                        progress.total,
+                        progress.index * 100 / progress.total,
+                    ),
+                    color = Muted,
+                    fontSize = 14.sp,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0x22FFFFFF)),
+        ) {
+            if (progress.index > 0) {
+                Box(
+                    modifier = Modifier
+                        .weight(progress.index.toFloat())
+                        .fillMaxHeight()
+                        .background(Brush.horizontalGradient(listOf(Accent, AccentBright))),
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(Accent.copy(alpha = pulse)),
+            )
+
+            if (remaining > 0) Spacer(Modifier.weight(remaining.toFloat()))
+        }
     }
 }

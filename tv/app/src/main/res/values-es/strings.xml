@@ -97,8 +97,7 @@
     <string name="nav_movies">Películas</string>
     <string name="nav_series">Series</string>
     <string name="nav_settings">Ajustes</string>
-    <string name="order_newest">Más recientes primero</string>
-    <string name="order_oldest">Más antiguos primero</string>
+    <string name="order_reverse">Invertir</string>
     <string name="player_audio">Audio</string>
     <string name="player_back_hint">Pulsa Atrás para volver.</string>
     <string name="player_cannot_play">Este canal no se puede reproducir</string>
@@ -118,6 +117,10 @@
     <string name="reason_genre">Mismo género</string>
     <string name="recent_empty_hint">Lo que veas aparecerá aquí.</string>
     <string name="recent_empty_title">Aún no has visto nada</string>
+    <string name="reorder_button">Reordenar</string>
+    <string name="reorder_done">Listo</string>
+    <string name="reorder_hint_grabbed">Muévelo con las flechas, OK para soltarlo.</string>
+    <string name="reorder_hint_idle">Pulsa OK en un elemento para cogerlo.</string>
     <string name="search_hint_live">Buscar un canal</string>
     <string name="search_hint_movies">Buscar una película</string>
     <string name="search_hint_series">Buscar una serie</string>
@@ -140,12 +143,12 @@
     <string name="settings_playback_history">Reproducción e historial</string>
     <string name="settings_refresh">Actualizar</string>
     <string name="settings_refresh_all">Actualizar todo</string>
+    <string name="settings_refresh_done">Todo está actualizado.</string>
     <string name="settings_refresh_guide">Guía</string>
     <string name="settings_refresh_hint">Vuelve a descargar las listas de tu proveedor (canales, películas y series nuevos).</string>
     <string name="settings_refresh_live">TV en directo</string>
     <string name="settings_refresh_movies">Películas</string>
     <string name="settings_refresh_series">Series</string>
-    <string name="settings_refreshed">Actualizando… las listas se recargan al abrirlas.</string>
     <string name="settings_sign_out">Cerrar sesión</string>
     <string name="settings_smooth">Modo 4K fluido</string>
     <string name="settings_smooth_hint">Si el sonido se desfasa, desactiva el modo 4K fluido.</string>
@@ -159,4 +162,7 @@
     <string name="similar_none">No se encontró ningún título similar.</string>
     <string name="similar_series">Series similares</string>
     <string name="splash_loading">Cargando…</string>
+    <string name="update_running">Actualizando %1$s…</string>
+    <string name="update_step_count">Paso %1$d de %2$d · %3$d %%</string>
+    <string name="update_step_home">Página de inicio</string>
 </resources>
