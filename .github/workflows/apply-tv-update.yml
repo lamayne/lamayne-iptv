@@ -1,0 +1,55 @@
+name: Apply TV update
+
+# For when there is no computer at hand:
+#  1. upload the zip (lamayne-tv-vXX.zip) at the ROOT of the repository: Add file > Upload files;
+#  2. run this workflow: Actions > Apply TV update > Run workflow.
+# It replaces the "tv" folder with the content of the zip, commits it to main and removes the zip.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Replace the tv folder with the zip
+        run: |
+          zip=$(ls lamayne-tv-*.zip 2>/dev/null | sort -V | tail -n 1)
+
+          if [ -z "$zip" ]; then
+            echo "::error::No lamayne-tv-*.zip at the root of the repository. Upload it first (Add file > Upload files)."
+            exit 1
+          fi
+
+          echo "Using $zip"
+
+          rm -rf /tmp/tvnew
+          mkdir /tmp/tvnew
+          unzip -q "$zip" -d /tmp/tvnew
+
+          if [ ! -d /tmp/tvnew/tv/app ]; then
+            echo "::error::The zip does not contain tv/app: it is not the Android TV zip."
+            exit 1
+          fi
+
+          rm -rf tv
+          cp -r /tmp/tvnew/tv ./tv
+          rm -f lamayne-tv-*.zip
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -q -m "Android TV: update from $zip"
+            git push
+          fi
+
+          grep -n "versionName\|versionCode" tv/app/build.gradle.kts
