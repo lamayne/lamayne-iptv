@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -191,7 +192,6 @@ class BrowseContext<T>(
     // cursor) and wrapped in a frame that lifts the item that was picked up.
     val keyed: Boolean = false,
     val reorder: Boolean = false,
-    val rightGrabs: Boolean = false,
     val grabbedId: String? = null,
     val onGrab: (String) -> Unit = {},
     val onDrop: () -> Unit = {},
@@ -625,6 +625,22 @@ fun <T : Any> BrowsePage(
             }
 
             if (mode == BrowseMode.SEARCH) {
+                // From the field to the results: the keyboard closes and the cursor goes down.
+                fun toResults(): Boolean {
+                    keyboard?.hide()
+
+                    if (shown.isEmpty()) return false
+
+                    if (focusManager.moveFocus(FocusDirection.Down)) return true
+
+                    return try {
+                        firstFocus.requestFocus()
+                        true
+                    } catch (e: IllegalStateException) {
+                        false
+                    }
+                }
+
                 OutlinedTextField(
                     value = query,
                     onValueChange = { viewModel.setSearchQuery(kind, it) },
@@ -632,19 +648,33 @@ fun <T : Any> BrowsePage(
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    // The "search" key of the on-screen keyboard closes it and goes to the results
-                    // (otherwise the cursor stays in the field and one has to go back).
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            keyboard?.hide()
-
-                            if (shown.isNotEmpty()) runCatching { firstFocus.requestFocus() }
-                            else focusManager.moveFocus(FocusDirection.Down)
-                        },
-                    ),
+                    // The "search" key of the on-screen keyboard closes it and goes to the results.
+                    keyboardActions = KeyboardActions(onSearch = { toResults() }),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(searchFocus),
+                        .focusRequester(searchFocus)
+                        .onPreviewKeyEvent { event ->
+                            val native = event.nativeKeyEvent
+
+                            if (native.action != android.view.KeyEvent.ACTION_DOWN) {
+                                false
+                            } else {
+                                when (native.keyCode) {
+                                    // "Back" closed the keyboard: "down" goes to the results.
+                                    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> toResults()
+
+                                    // OK on the field opens the keyboard again.
+                                    android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                                    android.view.KeyEvent.KEYCODE_ENTER,
+                                    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                                        keyboard?.show()
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            }
+                        },
                 )
 
                 Spacer(Modifier.height(10.dp))
@@ -698,7 +728,6 @@ fun <T : Any> BrowsePage(
                         categoryOf = { item -> categoryIdOf(item)?.let { names[it] } },
                         keyed = mode == BrowseMode.FAVORITES,
                         reorder = reorderMode && mode == BrowseMode.FAVORITES,
-                        rightGrabs = mode == BrowseMode.FAVORITES && favorites.size > 1,
                         grabbedId = grabbedId,
                         onGrab = {
                             reorderMode = true

@@ -80,15 +80,22 @@ fun LiveTab(viewModel: MainViewModel) {
 
                 if (ctx.keyed) {
                     ReorderFrame(
-                        shape = RoundedCornerShape(14.dp),
+                        corner = 14.dp,
                         reorder = ctx.reorder,
                         grabbed = ctx.grabbedId == channel.id,
                         anyGrabbed = ctx.grabbedId != null,
                         grid = false,
-                        rightGrabs = ctx.rightGrabs,
                         onGrab = { ctx.onGrab(channel.id) },
                         onDrop = ctx.onDrop,
-                        onMove = { _, dy -> ctx.onMove(channel.id, dy) },
+                        onMove = { _, dy ->
+                            // The list keeps its place and the row moves inside it. (Without this the list
+                            // follows the row, and it is the others that seem to move.)
+                            listState.requestScrollToItem(
+                                listState.firstVisibleItemIndex,
+                                listState.firstVisibleItemScrollOffset,
+                            )
+                            ctx.onMove(channel.id, dy)
+                        },
                         modifier = Modifier.fillMaxWidth().animateItem(),
                     ) { row() }
                 } else {

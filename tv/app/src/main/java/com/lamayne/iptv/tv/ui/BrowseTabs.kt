@@ -112,15 +112,21 @@ fun MoviesTab(viewModel: MainViewModel) {
 
                     if (ctx.keyed) {
                         ReorderFrame(
-                            shape = RoundedCornerShape(16.dp),
+                            corner = 16.dp,
                             reorder = ctx.reorder,
                             grabbed = ctx.grabbedId == movie.id,
                             anyGrabbed = ctx.grabbedId != null,
                             grid = true,
-                            rightGrabs = false,
                             onGrab = { ctx.onGrab(movie.id) },
                             onDrop = ctx.onDrop,
-                            onMove = { dx, dy -> ctx.onMove(movie.id, dx + dy * gridState.columnCount()) },
+                            onMove = { dx, dy ->
+                                // The grid keeps its place and the poster moves inside it.
+                                gridState.requestScrollToItem(
+                                    gridState.firstVisibleItemIndex,
+                                    gridState.firstVisibleItemScrollOffset,
+                                )
+                                ctx.onMove(movie.id, dx + dy * gridState.columnCount())
+                            },
                             modifier = Modifier.fillMaxWidth().animateItem(),
                         ) { poster() }
                     } else {
@@ -212,15 +218,21 @@ fun SeriesTab(viewModel: MainViewModel) {
 
                     if (ctx.keyed) {
                         ReorderFrame(
-                            shape = RoundedCornerShape(16.dp),
+                            corner = 16.dp,
                             reorder = ctx.reorder,
                             grabbed = ctx.grabbedId == item.id,
                             anyGrabbed = ctx.grabbedId != null,
                             grid = true,
-                            rightGrabs = false,
                             onGrab = { ctx.onGrab(item.id) },
                             onDrop = ctx.onDrop,
-                            onMove = { dx, dy -> ctx.onMove(item.id, dx + dy * gridState.columnCount()) },
+                            onMove = { dx, dy ->
+                                // The grid keeps its place and the poster moves inside it.
+                                gridState.requestScrollToItem(
+                                    gridState.firstVisibleItemIndex,
+                                    gridState.firstVisibleItemScrollOffset,
+                                )
+                                ctx.onMove(item.id, dx + dy * gridState.columnCount())
+                            },
                             modifier = Modifier.fillMaxWidth().animateItem(),
                         ) { poster() }
                     } else {

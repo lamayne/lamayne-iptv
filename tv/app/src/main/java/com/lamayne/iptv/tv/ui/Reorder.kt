@@ -1,8 +1,11 @@
 package com.lamayne.iptv.tv.ui
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -25,11 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -41,52 +42,52 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.lamayne.iptv.tv.R
 
-// Reorganising the favourites. An item is "picked up": it lifts, gets a glowing frame and two small
-// arrows, the others step back. The arrows then move it, OK puts it down.
+// Reorganising the favourites (button "Reorder" at the top of the list). OK picks an item up: it gets an
+// accent frame and a soft glow INSIDE its own place (it does not lift over its neighbours), and two small
+// arrows. The arrows then move it (the neighbours slide to make room), OK puts it down.
 //
 //  - in a list (channels): up / down move it, left or OK puts it down;
 //  - in a grid (movies, series): the four arrows move it, OK puts it down.
-//
-// Outside the reorganisation mode, "right" on a channel of the favourites picks it up at once.
 @Composable
 fun ReorderFrame(
-    shape: Shape,
+    corner: Dp,
     reorder: Boolean,
     grabbed: Boolean,
     anyGrabbed: Boolean,
     grid: Boolean,
-    rightGrabs: Boolean,
     onGrab: () -> Unit,
     onDrop: () -> Unit,
     onMove: (dx: Int, dy: Int) -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val lift by animateFloatAsState(
+    val shape = RoundedCornerShape(corner)
+    val glow by animateFloatAsState(
         targetValue = if (grabbed) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "reorderLift",
+        animationSpec = tween(180),
+        label = "reorderGlow",
     )
     val stepBack by animateFloatAsState(
-        targetValue = if (anyGrabbed && !grabbed) 0.5f else 1f,
-        animationSpec = tween(220),
+        targetValue = if (anyGrabbed && !grabbed) 0.6f else 1f,
+        animationSpec = tween(200),
         label = "reorderStepBack",
     )
 
     Box(
         modifier = modifier
-            .zIndex(if (grabbed) 1f else 0f)
-            .graphicsLayer {
-                val scale = 1f + 0.05f * lift
-
-                scaleX = scale
-                scaleY = scale
-                alpha = stepBack
+            .graphicsLayer { alpha = stepBack }
+            .drawBehind {
+                if (glow > 0f) {
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            listOf(Accent.copy(alpha = 0.5f * glow), Accent.copy(alpha = 0.08f * glow)),
+                        ),
+                        cornerRadius = CornerRadius(corner.toPx()),
+                    )
+                }
             }
-            .shadow(24.dp * lift, shape, ambientColor = Accent, spotColor = Accent)
             .then(if (grabbed) Modifier.border(BorderStroke(3.dp, AccentBright), shape) else Modifier)
             .onPreviewKeyEvent { event ->
                 val isOk = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
@@ -122,11 +123,6 @@ fun ReorderFrame(
                     }
 
                     reorder && isOk -> {
-                        onGrab()
-                        true
-                    }
-
-                    rightGrabs && event.key == Key.DirectionRight -> {
                         onGrab()
                         true
                     }
@@ -253,13 +249,23 @@ fun ReorderHint(grabbed: Boolean, position: Int, total: Int) {
     }
 }
 
-// The item that was moved stays on screen.
+// The item that was moved stays on screen: the list scrolls just enough, not more.
 suspend fun LazyListState.keepVisible(index: Int) {
     val info = layoutInfo
     val item = info.visibleItemsInfo.firstOrNull { it.index == index }
 
-    if (item == null || item.offset < info.viewportStartOffset || item.offset + item.size > info.viewportEndOffset) {
+    if (item == null) {
         animateScrollToItem((index - 1).coerceAtLeast(0))
+        return
+    }
+
+    val margin = 24
+    val top = item.offset - info.viewportStartOffset
+    val bottom = item.offset + item.size - info.viewportEndOffset
+
+    when {
+        top < margin -> animateScrollBy((top - margin).toFloat())
+        bottom > -margin -> animateScrollBy((bottom + margin).toFloat())
     }
 }
 
@@ -267,8 +273,18 @@ suspend fun LazyGridState.keepVisible(index: Int) {
     val info = layoutInfo
     val item = info.visibleItemsInfo.firstOrNull { it.index == index }
 
-    if (item == null || item.offset.y < info.viewportStartOffset || item.offset.y + item.size.height > info.viewportEndOffset) {
+    if (item == null) {
         animateScrollToItem((index - columnCount()).coerceAtLeast(0))
+        return
+    }
+
+    val margin = 24
+    val top = item.offset.y - info.viewportStartOffset
+    val bottom = item.offset.y + item.size.height - info.viewportEndOffset
+
+    when {
+        top < margin -> animateScrollBy((top - margin).toFloat())
+        bottom > -margin -> animateScrollBy((bottom + margin).toFloat())
     }
 }
 
