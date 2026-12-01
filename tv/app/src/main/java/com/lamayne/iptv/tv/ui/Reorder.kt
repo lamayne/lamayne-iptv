@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -64,6 +65,9 @@ fun ReorderFrame(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(corner)
+    // The release of an OK that was used here (pick up / put down) must not also count as a click:
+    // it would start the channel.
+    val swallowUp = remember { BooleanArray(1) }
     val glow by animateFloatAsState(
         targetValue = if (grabbed) 1f else 0f,
         animationSpec = tween(180),
@@ -93,10 +97,22 @@ fun ReorderFrame(
                 val isOk = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
 
                 when {
+                    event.type == KeyEventType.KeyUp -> {
+                        if (isOk && swallowUp[0]) {
+                            swallowUp[0] = false
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
                     event.type != KeyEventType.KeyDown -> false
 
                     // a held OK must not pick up and put down again and again
-                    isOk && event.nativeKeyEvent.repeatCount > 0 && (grabbed || reorder) -> true
+                    isOk && event.nativeKeyEvent.repeatCount > 0 && (grabbed || reorder) -> {
+                        swallowUp[0] = true
+                        true
+                    }
 
                     grabbed -> when (event.key) {
                         Key.DirectionUp -> {
@@ -116,6 +132,7 @@ fun ReorderFrame(
                             true
                         }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            swallowUp[0] = true
                             onDrop()
                             true
                         }
@@ -123,6 +140,7 @@ fun ReorderFrame(
                     }
 
                     reorder && isOk -> {
+                        swallowUp[0] = true
                         onGrab()
                         true
                     }

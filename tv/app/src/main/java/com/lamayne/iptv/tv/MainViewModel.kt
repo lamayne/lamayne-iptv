@@ -40,6 +40,7 @@ import com.lamayne.iptv.tv.data.XtreamClient
 import com.lamayne.iptv.tv.data.channelFromJson
 import com.lamayne.iptv.tv.data.channelToJson
 import com.lamayne.iptv.tv.data.featuredFromJson
+import com.lamayne.iptv.tv.data.largeBackdrop
 import com.lamayne.iptv.tv.data.featuredToJson
 import com.lamayne.iptv.tv.data.movieFromJson
 import com.lamayne.iptv.tv.data.movieToJson
@@ -747,6 +748,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ------------------------------------------------------------------ language
 
     // The movies and series that are suggested follow the language of the app.
+    // The cursor goes on the top button of the home page once, when the app starts.
+    var launchFocusDone = false
+
     // The language of the home page. "Auto" = the language of the Google TV; the app speaks French,
     // Spanish and English, so any other language of the TV means English. (The language of the TV
     // is read from the system itself: the one the app may have forced earlier does not count.)
@@ -1831,7 +1835,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (candidate) {
                 is Movie -> {
                     val info = XtreamClient.movieInfo(credentials, candidate.id)
-                    val image = info.backdrop?.takeIf { it.isNotBlank() }
+                    val image = largeBackdrop(info.backdrop?.takeIf { it.isNotBlank() })
 
                     if (image != null && hasPlot(info.plot) && imageLoads(image)) {
                         Featured(
@@ -1849,7 +1853,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 is Series -> {
                     val info = cachedSeriesInfo(credentials, candidate.id).info
-                    val image = info.backdrop?.takeIf { it.isNotBlank() }
+                    val image = largeBackdrop(info.backdrop?.takeIf { it.isNotBlank() })
 
                     if (image != null && hasPlot(info.plot) && imageLoads(image)) {
                         Featured(

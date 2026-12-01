@@ -46,6 +46,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.lamayne.iptv.tv.MainViewModel
+import com.lamayne.iptv.tv.data.largeBackdrop
 import com.lamayne.iptv.tv.R
 import com.lamayne.iptv.tv.Tab
 import com.lamayne.iptv.tv.data.Featured
@@ -98,7 +100,6 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
     }
     var index by remember { mutableStateOf(0) }
     var heroFocused by remember { mutableStateOf(false) }
-    var focusedOnce by remember { mutableStateOf(false) }
     var focusedRow by remember { mutableStateOf(-1) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -134,14 +135,6 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
         if (count > 1 && heroFocused) {
             delay(9_000)
             index = (index + 1) % count
-        }
-    }
-
-    // The cursor starts on the Play button as soon as there is one.
-    LaunchedEffect(count > 0) {
-        if (count > 0 && !focusedOnce) {
-            focusedOnce = true
-            runCatching { entryFocus.requestFocus() }
         }
     }
 
@@ -387,9 +380,12 @@ private fun HomeBackdrop(url: String?, modifier: Modifier) {
     ) { current ->
         if (current != null) {
             AsyncImage(
-                model = current,
+                // the large version of the picture (also for a banner kept from an earlier start)
+                model = largeBackdrop(current),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                // smoother when a picture has to be enlarged
+                filterQuality = FilterQuality.High,
                 // a little above the middle: faces and titles of a wide picture stay in the frame
                 alignment = BiasAlignment(1f, -0.3f),
                 modifier = Modifier.fillMaxSize(),

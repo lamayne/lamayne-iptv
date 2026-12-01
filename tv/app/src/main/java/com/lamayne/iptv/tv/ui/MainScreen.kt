@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.clip
@@ -57,6 +58,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val featured by viewModel.featured.collectAsStateWithLifecycle()
     val tabs = Tab.values().filter { !(credentials?.isM3u == true && (it == Tab.MOVIES || it == Tab.SERIES)) }
     val homeEntry = remember { FocusRequester() }
+    val tabFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
     val goDown: () -> Unit = {
@@ -68,10 +70,30 @@ fun MainScreen(viewModel: MainViewModel) {
         }
     }
 
+    // At launch the cursor is on the button of the current tab ("Home") at the top, not on the banner:
+    // from there one goes straight to Live TV, Movies... Only the first time (when one comes back from
+    // a page, the cursor goes back where it was).
+    LaunchedEffect(Unit) {
+        if (!viewModel.launchFocusDone) {
+            viewModel.launchFocusDone = true
+
+            // the buttons are not placed in the very first frame: a few short tries
+            for (attempt in 0 until 8) {
+                try {
+                    tabFocus.requestFocus()
+                    break
+                } catch (e: IllegalStateException) {
+                    delay(60)
+                }
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopBar(
             current = tab,
             tabs = tabs,
+            tabFocus = tabFocus,
             // From the menu, Down goes straight to the Play button of the home page.
             onDown = if (tab == Tab.HOME) goDown else null,
         ) { viewModel.selectTab(it) }
@@ -99,7 +121,13 @@ private fun labelOf(tab: Tab): String =
     )
 
 @Composable
-private fun TopBar(current: Tab, tabs: List<Tab>, onDown: (() -> Unit)?, onSelect: (Tab) -> Unit) {
+private fun TopBar(
+    current: Tab,
+    tabs: List<Tab>,
+    tabFocus: FocusRequester,
+    onDown: (() -> Unit)?,
+    onSelect: (Tab) -> Unit,
+) {
     val clock by produceState(initialValue = currentClock()) {
         while (true) {
             delay(15_000)
@@ -141,7 +169,12 @@ private fun TopBar(current: Tab, tabs: List<Tab>, onDown: (() -> Unit)?, onSelec
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             for (tab in tabs) {
-                TabPill(labelOf(tab), tab == current, onClick = { onSelect(tab) })
+                TabPill(
+                    text = labelOf(tab),
+                    selected = tab == current,
+                    focusRequester = if (tab == current) tabFocus else null,
+                    onClick = { onSelect(tab) },
+                )
             }
         }
 
@@ -156,9 +189,10 @@ private fun currentClock(): String =
 
 // A tab: filled with the accent gradient when selected.
 @Composable
-private fun TabPill(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun TabPill(text: String, selected: Boolean, focusRequester: FocusRequester?, onClick: () -> Unit) {
     FocusCard(
         onClick = onClick,
+        focusRequester = focusRequester,
         shape = RoundedCornerShape(50),
         container = Color.Transparent,
         focusedContainer = Color(0x33FFFFFF),
