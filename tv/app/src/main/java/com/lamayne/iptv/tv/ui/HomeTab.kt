@@ -130,9 +130,9 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
         favChannels.take(30).forEach { viewModel.requestEpg(it) }
     }
 
-    // The banner changes by itself, but only while the cursor is on it.
-    LaunchedEffect(index, count, heroFocused) {
-        if (count > 1 && heroFocused) {
+    // The banner changes by itself, wherever the cursor is.
+    LaunchedEffect(index, count) {
+        if (count > 1) {
             delay(9_000)
             index = (index + 1) % count
         }

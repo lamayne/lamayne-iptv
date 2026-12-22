@@ -229,7 +229,10 @@ private fun recentSeries(items: List<Series>): List<Series> {
 
 // The home page is rebuilt at every launch, and again when it is opened more than 6 hours
 // after the last time (or with "Update all").
-private const val HOME_REFRESH_MS = 6 * 60 * 60 * 1000L
+private const val HOME_REFRESH_MS = 3 * 60 * 60 * 1000L
+
+// Narrowest picture accepted for the banner.
+private const val MIN_BACKDROP_WIDTH = 900
 
 private fun metaOf(info: MediaInfo, fallbackRating: String?): String {
     val rating = (info.rating ?: fallbackRating)
@@ -1766,15 +1769,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         latestSeries: List<Series>,
         target: String,
     ) {
-        // The best rated first (a title without a rating is neither favoured nor dropped), then movie and
-        // series in turn. This runs in the background: the banner of last time stays on screen meanwhile.
-        fun score(rating: String?) = ratingValue(rating).takeIf { it > 0 } ?: 5.8
+        // Among the newest titles that are good enough, the order is drawn at random at each load (the
+        // ones shown last time go to the back), so the banner changes instead of always showing the
+        // single best rated title. This runs in the background: the old banner stays on screen meanwhile.
+        val shownBefore = _featured.value.map { it.title }.toSet()
 
-        val movies = latestMovies.filter { worthPuttingForward(it.rating) }.sortedByDescending { score(it.rating) }
-        val shows = latestSeries.filter { worthPuttingForward(it.rating) }.sortedByDescending { score(it.rating) }
+        fun <T> shuffled(list: List<T>, title: (T) -> String): List<T> {
+            val (seen, unseen) = list.shuffled().partition { title(it) in shownBefore }
+
+            return unseen + seen
+        }
+
+        val movies = shuffled(latestMovies.filter { worthPuttingForward(it.rating) }) { it.name }
+        val shows = shuffled(latestSeries.filter { worthPuttingForward(it.rating) }) { it.name }
         val candidates = ArrayList<Any>()
 
-        for (position in 0 until 10) {
+        for (position in 0 until 12) {
             movies.getOrNull(position)?.let { candidates.add(it) }
             shows.getOrNull(position)?.let { candidates.add(it) }
         }
@@ -1880,13 +1890,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun hasPlot(plot: String?): Boolean = (plot?.trim()?.length ?: 0) >= 30
 
     // The picture is downloaded now (it is then in the cache, so it shows at once).
+    // A small or tall picture (a poster, a thumbnail) is refused: stretched over the TV it is blurry.
     private suspend fun imageLoads(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
 
         val app = getApplication<Application>()
-        val request = ImageRequest.Builder(app).data(url).build()
+        val request = ImageRequest.Builder(app).data(url).size(1920, 1080).build()
+        val result = app.imageLoader.execute(request) as? SuccessResult ?: return false
+        val width = result.drawable.intrinsicWidth
+        val height = result.drawable.intrinsicHeight
 
-        return app.imageLoader.execute(request) is SuccessResult
+        return width >= MIN_BACKDROP_WIDTH && width.toFloat() / height.coerceAtLeast(1) >= 1.4f
     }
 
     // ------------------------------------------------------------------ search
