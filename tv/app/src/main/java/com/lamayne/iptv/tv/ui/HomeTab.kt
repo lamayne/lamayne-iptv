@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.lamayne.iptv.tv.MainViewModel
-import com.lamayne.iptv.tv.data.largeBackdrop
+import com.lamayne.iptv.tv.data.largePoster
 import com.lamayne.iptv.tv.R
 import com.lamayne.iptv.tv.Tab
 import com.lamayne.iptv.tv.data.Featured
@@ -178,22 +178,14 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp),
+                    .height(250.dp),
             ) {
-                HomeBackdrop(
+                HeroPoster(
                     slide?.backdrop,
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .fillMaxWidth(0.7f)
-                        .fillMaxHeight(),
-                )
-
-                // Behind the texts: the title stays readable whatever the picture.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.6f)
-                        .fillMaxHeight()
-                        .background(Brush.horizontalGradient(listOf(Color(0xD90A0A12), Color.Transparent))),
+                        .align(Alignment.CenterStart)
+                        .padding(start = 48.dp)
+                        .size(width = 150.dp, height = 225.dp),
                 )
 
                 HeroBlock(
@@ -243,65 +235,6 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
             }
         }
 
-        if (favChannels.isNotEmpty()) {
-            val mine = ++order
-
-            item {
-                Box(modifier = Modifier.onFocusChanged { onRowFocus(mine, it.hasFocus) }) {
-                    ContentRow(stringResource(R.string.home_my_channels), favChannelsShown) { channel ->
-                        val now = epgMap[channel.id]?.now
-
-                        ChannelTile(
-                            channel = channel,
-                            modifier = Modifier.width(100.dp),
-                            nowTitle = now?.title,
-                            nowProgress = now?.progress(System.currentTimeMillis() / 1000),
-                            onLongClick = { viewModel.toggleFavorite(channel) },
-                            onClick = { viewModel.playLive(channel, favChannelsShown) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (favMovies.isNotEmpty()) {
-            val mine = ++order
-
-            item {
-                Box(modifier = Modifier.onFocusChanged { onRowFocus(mine, it.hasFocus) }) {
-                    ContentRow(stringResource(R.string.home_my_movies), favMoviesShown) { movie ->
-                        PosterCard(
-                            title = displayName(movie.name),
-                            image = movie.poster,
-                            modifier = Modifier.width(100.dp),
-                            rating = ratingText(movie.rating),
-                            onLongClick = { viewModel.toggleFavorite(movie) },
-                            onClick = { viewModel.openMovie(movie) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (favSeries.isNotEmpty()) {
-            val mine = ++order
-
-            item {
-                Box(modifier = Modifier.onFocusChanged { onRowFocus(mine, it.hasFocus) }) {
-                    ContentRow(stringResource(R.string.home_my_series), favSeriesShown) { series ->
-                        PosterCard(
-                            title = displayName(series.name),
-                            image = series.poster,
-                            modifier = Modifier.width(100.dp),
-                            rating = ratingText(series.rating),
-                            onLongClick = { viewModel.toggleFavorite(series) },
-                            onClick = { viewModel.openSeries(series) },
-                        )
-                    }
-                }
-            }
-        }
-
         if (latestMovies.isNotEmpty()) {
             val mine = ++order
 
@@ -339,55 +272,48 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
                 }
             }
         }
+
+        if (favChannels.isNotEmpty()) {
+            val mine = ++order
+
+            item {
+                Box(modifier = Modifier.onFocusChanged { onRowFocus(mine, it.hasFocus) }) {
+                    ContentRow(stringResource(R.string.home_my_channels), favChannelsShown) { channel ->
+                        val now = epgMap[channel.id]?.now
+
+                        ChannelTile(
+                            channel = channel,
+                            modifier = Modifier.width(100.dp),
+                            nowTitle = now?.title,
+                            nowProgress = now?.progress(System.currentTimeMillis() / 1000),
+                            onLongClick = { viewModel.toggleFavorite(channel) },
+                            onClick = { viewModel.playLive(channel, favChannelsShown) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
-// The picture behind the page. It is not framed: the left, the top and the bottom are
-// made transparent, so it melts into the background of the app whatever is behind.
+// The poster of what is put forward: a portrait picture, sharp at this size (a wide backdrop
+// stretched over the screen was the blurry one).
 @Composable
-private fun HomeBackdrop(url: String?, modifier: Modifier) {
+private fun HeroPoster(url: String?, modifier: Modifier) {
     Crossfade(
         targetState = url,
-        animationSpec = tween(900),
-        label = "backdrop",
+        animationSpec = tween(700),
+        label = "poster",
         modifier = modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-
-                // left -> right: melts into the page on the left
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        0.45f to Color(0xB3000000),
-                        0.8f to Color.Black,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-
-                // top -> bottom: melts at the top, and is gone at the bottom of the zone, so
-                // the rows below sit on a clean background
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.14f to Color.Black,
-                        0.55f to Color.Black,
-                        1f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            },
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1A1A28)),
     ) { current ->
         if (current != null) {
             AsyncImage(
-                // the large version of the picture (also for a banner kept from an earlier start)
-                model = largeBackdrop(current),
+                model = largePoster(current),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                // smoother when a picture has to be enlarged
                 filterQuality = FilterQuality.High,
-                // a little above the middle: faces and titles of a wide picture stay in the frame
-                alignment = BiasAlignment(1f, -0.3f),
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -441,7 +367,7 @@ private fun HeroBlock(
                         onAction = onRetry,
                     )
                 }
-                loading -> HeroSkeleton(Modifier.align(Alignment.BottomStart))
+                loading -> HeroSkeleton(Modifier.align(Alignment.CenterStart))
                 else -> Text(
                     stringResource(R.string.home_nothing),
                     color = Muted,
@@ -452,9 +378,9 @@ private fun HeroBlock(
         } else {
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 48.dp, bottom = 6.dp)
-                    .width(480.dp),
+                    .align(Alignment.CenterStart)
+                    .padding(start = 48.dp + 150.dp + 28.dp)
+                    .width(560.dp),
             ) {
                 // Only the texts change between two banners: the button keeps the cursor.
                 run {
@@ -512,7 +438,7 @@ private fun HeroBlock(
                                 shown.plot,
                                 color = Color(0xFFE0E0EC),
                                 fontSize = 14.sp,
-                                maxLines = 2,
+                                maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -581,7 +507,7 @@ private fun HeroSkeleton(modifier: Modifier = Modifier) {
     }
 
     Column(
-        modifier = modifier.padding(start = 48.dp, bottom = 10.dp),
+        modifier = modifier.padding(start = 48.dp + 150.dp + 28.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Bar(70.dp, 12.dp)

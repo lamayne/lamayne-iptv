@@ -41,6 +41,7 @@ import com.lamayne.iptv.tv.data.channelFromJson
 import com.lamayne.iptv.tv.data.channelToJson
 import com.lamayne.iptv.tv.data.featuredFromJson
 import com.lamayne.iptv.tv.data.largeBackdrop
+import com.lamayne.iptv.tv.data.largePoster
 import com.lamayne.iptv.tv.data.featuredToJson
 import com.lamayne.iptv.tv.data.movieFromJson
 import com.lamayne.iptv.tv.data.movieToJson
@@ -234,6 +235,9 @@ private const val HOME_REFRESH_MS = 3 * 60 * 60 * 1000L
 // Narrowest picture accepted for the banner.
 private const val MIN_BACKDROP_WIDTH = 900
 
+// Narrowest poster accepted for the home page.
+private const val MIN_POSTER_WIDTH = 300
+
 private fun metaOf(info: MediaInfo, fallbackRating: String?): String {
     val rating = (info.rating ?: fallbackRating)
         ?.toDoubleOrNull()
@@ -259,7 +263,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val recentSeriesStore = JsonListStore(application, "recents_", 30, ::seriesToJson, ::seriesFromJson)
     private val homeMovieStore = JsonListStore(application, "homem_", 24, ::movieToJson, ::movieFromJson)
     private val homeSeriesStore = JsonListStore(application, "homes_", 24, ::seriesToJson, ::seriesFromJson)
-    private val homeFeaturedStore = JsonListStore(application, "homef_", 6, ::featuredToJson, ::featuredFromJson)
+    private val homeFeaturedStore = JsonListStore(application, "homef_", 7, ::featuredToJson, ::featuredFromJson)
     private val progressStore = JsonListStore(application, "progress_", 150, ::progressToJson, ::progressFromJson)
 
     // ------------------------------------------------------------------ account
@@ -1845,9 +1849,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (candidate) {
                 is Movie -> {
                     val info = XtreamClient.movieInfo(credentials, candidate.id)
-                    val image = largeBackdrop(info.backdrop?.takeIf { it.isNotBlank() })
+                    val image = largePoster(candidate.poster?.takeIf { it.isNotBlank() })
 
-                    if (image != null && hasPlot(info.plot) && imageLoads(image)) {
+                    if (image != null && hasPlot(info.plot) && imageLoads(image, portrait = true)) {
                         Featured(
                             kind = MediaKind.MOVIE,
                             movie = candidate,
@@ -1863,9 +1867,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 is Series -> {
                     val info = cachedSeriesInfo(credentials, candidate.id).info
-                    val image = largeBackdrop(info.backdrop?.takeIf { it.isNotBlank() })
+                    val image = largePoster(candidate.poster?.takeIf { it.isNotBlank() })
 
-                    if (image != null && hasPlot(info.plot) && imageLoads(image)) {
+                    if (image != null && hasPlot(info.plot) && imageLoads(image, portrait = true)) {
                         Featured(
                             kind = MediaKind.SERIES,
                             movie = null,
@@ -1891,16 +1895,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // The picture is downloaded now (it is then in the cache, so it shows at once).
     // A small or tall picture (a poster, a thumbnail) is refused: stretched over the TV it is blurry.
-    private suspend fun imageLoads(url: String?): Boolean {
+    private suspend fun imageLoads(url: String?, portrait: Boolean = false): Boolean {
         if (url.isNullOrBlank()) return false
 
         val app = getApplication<Application>()
-        val request = ImageRequest.Builder(app).data(url).size(1920, 1080).build()
+        val request = ImageRequest.Builder(app).data(url).size(coil.size.Size.ORIGINAL).precision(coil.size.Precision.INEXACT).build()
         val result = app.imageLoader.execute(request) as? SuccessResult ?: return false
         val width = result.drawable.intrinsicWidth
         val height = result.drawable.intrinsicHeight
 
-        return width >= MIN_BACKDROP_WIDTH && width.toFloat() / height.coerceAtLeast(1) >= 1.4f
+        val ratio = width.toFloat() / height.coerceAtLeast(1)
+
+        return if (portrait) width >= MIN_POSTER_WIDTH && ratio <= 0.85f else width >= MIN_BACKDROP_WIDTH && ratio >= 1.4f
     }
 
     // ------------------------------------------------------------------ search
