@@ -141,6 +141,35 @@ fun VodPlayerScreen(
         exoPlayer.seekTo((exoPlayer.currentPosition + deltaMs).coerceIn(0L, limit))
     }
 
+    // Left / right pressed again and again go faster and faster: 10 s, then 30 s, 1 min, 2 min, 5 min a step.
+    var lastStepAt by remember { mutableStateOf(0L) }
+    var stepStreak by remember { mutableStateOf(0) }
+    var stepDirection by remember { mutableStateOf(0) }
+    var stepTarget by remember { mutableStateOf(0L) }
+
+    fun seekAccelerated(direction: Int) {
+        val now = System.currentTimeMillis()
+        val continuing = direction == stepDirection && now - lastStepAt < 600
+
+        stepStreak = if (continuing) stepStreak + 1 else 0
+        stepDirection = direction
+        lastStepAt = now
+
+        val step = when {
+            stepStreak < 3 -> 10_000L
+            stepStreak < 6 -> 30_000L
+            stepStreak < 10 -> 60_000L
+            stepStreak < 15 -> 120_000L
+            else -> 300_000L
+        }
+        val limit = if (duration > 0) duration else Long.MAX_VALUE
+        // while the keys keep coming, the target is counted from the last target (the player lags behind)
+        val base = if (continuing) stepTarget else exoPlayer.currentPosition
+
+        stepTarget = (base + direction * step).coerceIn(0L, limit)
+        exoPlayer.seekTo(stepTarget)
+    }
+
     BackHandler {
         if (overlay) overlay = false else onBack()
     }
@@ -305,7 +334,7 @@ fun VodPlayerScreen(
                             touch = System.currentTimeMillis()
                             false
                         } else {
-                            seekBy(-10_000)
+                            seekAccelerated(-1)
                             reveal()
                             true
                         }
@@ -315,7 +344,7 @@ fun VodPlayerScreen(
                             touch = System.currentTimeMillis()
                             false
                         } else {
-                            seekBy(10_000)
+                            seekAccelerated(1)
                             reveal()
                             true
                         }
@@ -406,7 +435,7 @@ fun VodPlayerScreen(
                     .padding(horizontal = 48.dp, vertical = 24.dp),
             ) {
                 if (duration > 0) {
-                    SeekBar(position, duration, onSeekBy = { seekBy(it) })
+                    SeekBar(position, duration, onSeek = { seekAccelerated(it) })
 
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(formatDuration(position), color = Color.White, fontSize = 15.sp)
@@ -547,9 +576,9 @@ fun VodPlayerScreen(
 }
 
 // The position bar. When the cursor is on it, left / right move to any place in the
-// movie (10 seconds a press, faster when the key is held).
+// movie (10 seconds a press, faster and faster when the key is pressed again and again).
 @Composable
-private fun SeekBar(position: Long, duration: Long, onSeekBy: (Long) -> Unit) {
+private fun SeekBar(position: Long, duration: Long, onSeek: (Int) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
@@ -561,20 +590,13 @@ private fun SeekBar(position: Long, duration: Long, onSeekBy: (Long) -> Unit) {
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
 
-                val repeats = event.nativeKeyEvent.repeatCount
-                val step = when {
-                    repeats > 15 -> 60_000L
-                    repeats > 5 -> 30_000L
-                    else -> 10_000L
-                }
-
                 when (event.key) {
                     Key.DirectionLeft -> {
-                        onSeekBy(-step)
+                        onSeek(-1)
                         true
                     }
                     Key.DirectionRight -> {
-                        onSeekBy(step)
+                        onSeek(1)
                         true
                     }
                     else -> false
