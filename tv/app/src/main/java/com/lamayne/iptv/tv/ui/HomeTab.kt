@@ -178,7 +178,7 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(250.dp),
+                    .height(300.dp),
             ) {
                 HeroPoster(
                     slide?.backdrop,
@@ -227,46 +227,8 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
                             },
                             image = item.image,
                             progress = item.fraction,
-                            modifier = Modifier.width(120.dp),
+                            modifier = Modifier.width(84.dp),
                             onClick = { viewModel.resume(item) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (latestMovies.isNotEmpty()) {
-            val mine = ++order
-
-            item {
-                Box(modifier = Modifier.onFocusChanged { onRowFocus(mine, it.hasFocus) }) {
-                    ContentRow(stringResource(R.string.home_latest_movies), latestMovies) { movie ->
-                        PosterCard(
-                            title = displayName(movie.name),
-                            image = movie.poster,
-                            modifier = Modifier.width(100.dp),
-                            rating = ratingText(movie.rating),
-                            onLongClick = { viewModel.toggleFavorite(movie) },
-                            onClick = { viewModel.openMovie(movie) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (latestSeries.isNotEmpty()) {
-            val mine = ++order
-
-            item {
-                Box(modifier = Modifier.onFocusChanged { onRowFocus(mine, it.hasFocus) }) {
-                    ContentRow(stringResource(R.string.home_latest_series), latestSeries) { series ->
-                        PosterCard(
-                            title = displayName(series.name),
-                            image = series.poster,
-                            modifier = Modifier.width(100.dp),
-                            rating = ratingText(series.rating),
-                            onLongClick = { viewModel.toggleFavorite(series) },
-                            onClick = { viewModel.openSeries(series) },
                         )
                     }
                 }
@@ -283,7 +245,8 @@ fun HomeTab(viewModel: MainViewModel, entryFocus: FocusRequester) {
 
                         ChannelTile(
                             channel = channel,
-                            modifier = Modifier.width(100.dp),
+                            modifier = Modifier.width(70.dp),
+                            iconScale = 0.85f,
                             nowTitle = now?.title,
                             nowProgress = now?.progress(System.currentTimeMillis() / 1000),
                             onLongClick = { viewModel.toggleFavorite(channel) },
@@ -438,7 +401,7 @@ private fun HeroBlock(
                                 shown.plot,
                                 color = Color(0xFFE0E0EC),
                                 fontSize = 14.sp,
-                                maxLines = 4,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

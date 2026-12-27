@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -90,6 +91,8 @@ fun ActionButton(
         focusedContainer = if (primary) AccentBright else Color(0x66FFFFFF),
         borderColor = Color.White,
         focusedScale = 1.05f,
+        // violet halo (a white one looked like a blurry white smear under the button)
+        glow = if (primary) Accent else Color(0x55FFFFFF),
         focusRequester = focusRequester,
     ) {
         Row(
@@ -333,6 +336,8 @@ fun ChannelTile(
     modifier: Modifier = Modifier,
     nowTitle: String? = null,
     nowProgress: Float? = null,
+    // 1 = normal; under 1 the logo is smaller inside the card.
+    iconScale: Float = 1f,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -353,7 +358,16 @@ fun ChannelTile(
                     .aspectRatio(16f / 10f),
                 contentAlignment = Alignment.Center,
             ) {
-                ChannelLogo(channel, Modifier.fillMaxSize().padding(14.dp))
+                ChannelLogo(
+                    channel,
+                    Modifier
+                        .fillMaxSize()
+                        .padding(14.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        },
+                )
             }
 
             Text(

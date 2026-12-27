@@ -172,7 +172,7 @@ fun MovieDetailsScreen(viewModel: MainViewModel, movie: Movie) {
                     },
                     color = Color(0xFFE0E0EC),
                     fontSize = 15.sp,
-                    maxLines = 5,
+                    maxLines = 8,
                     overflow = TextOverflow.Ellipsis,
                 )
 
@@ -348,24 +348,26 @@ fun SeriesDetailsScreen(viewModel: MainViewModel, series: Series) {
                     Spacer(Modifier.height(10.dp))
                     Text(meta, color = Color(0xFFD0D0E0), fontSize = 13.sp, maxLines = 2)
                 }
-
-                val plot = info?.plot
-
-                if (plot != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        plot,
-                        color = Color(0xFFE0E0EC),
-                        fontSize = 13.sp,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
 
             Spacer(Modifier.width(32.dp))
 
             Column(modifier = Modifier.weight(1f)) {
+                // The whole synopsis, in the wide column (it was cut to a few words in the narrow one).
+                val seriesPlot = info?.plot
+
+                if (!seriesPlot.isNullOrBlank()) {
+                    Text(
+                        seriesPlot,
+                        color = Color(0xFFE0E0EC),
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
+
                 when (val current = state) {
                     is Loadable.Loading -> MessageBlock(stringResource(R.string.common_loading), "")
                     is Loadable.Failed -> MessageBlock(

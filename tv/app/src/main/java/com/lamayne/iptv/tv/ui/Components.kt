@@ -65,6 +65,8 @@ fun FocusCard(
     focusedContainer: Color = CardFocused,
     borderColor: Color = Accent,
     focusedScale: Float = 1.05f,
+    // Colour of the halo around the focused element (the border colour by default).
+    glow: Color = borderColor,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     // Held OK on the remote: used to add / remove a favourite from a list.
@@ -85,7 +87,7 @@ fun FocusCard(
             scaleX = scale
             scaleY = scale
         }
-        .shadow(if (focused) 16.dp else 0.dp, shape, ambientColor = borderColor, spotColor = borderColor)
+        .shadow(if (focused) 16.dp else 0.dp, shape, ambientColor = glow, spotColor = glow)
         .clip(shape)
         .background(if (focused) focusedContainer else container)
         .border(BorderStroke(3.dp, border), shape)
